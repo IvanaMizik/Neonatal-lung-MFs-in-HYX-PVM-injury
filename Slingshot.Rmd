@@ -1,0 +1,105 @@
+---
+title: "R Notebook"
+output: html_notebook
+---
+```{r}
+library(SingleCellExperiment)
+library(Seurat)
+library(ggplot2)
+library(dplyr)
+library(fgsea)
+library(RColorBrewer)
+library(viridis)
+library(pheatmap)
+library(tidyr)
+library(ggpubr)
+library(remotes)
+library(scCustomize)
+library(slingshot)
+library(dittoSeq)
+library(patchwork)
+```
+
+#Load data
+```{r}
+seurat_obj <- readRDS("C:/..../PVM_lung.rds")
+```
+
+#Subset macrophage populations
+```{r}
+Idents(seurat_obj)<- "CellType"
+```
+```{r}
+clusters_to_keep <- c("Mono", "IM", "TransM", "AM_4", "AM_3", "AM_I", "AM_HYX", "AM_1", "AM_2")  # adjust to your clusters
+seurat_subset <- subset(seurat_obj, CellType %in% clusters_to_keep)
+```
+```{r}
+saveRDS(seurat_subset, file="C:/..../PVM_MF_subset.rds")
+```
+
+#SLINGSHOT analyses with Mono as starting cluster
+```{r}
+sce <- as.SingleCellExperiment(seurat_subset)
+sce <- slingshot(sce, clusterLabels = "CellType", reducedDim = "UMAP", start.clus = "Mono")
+```
+```{r}
+slingLineages(sce)
+```
+
+```{r}
+pt <- slingPseudotime(sce)
+df <- data.frame(cell = colnames(sce), pt_lineage1 = pt[,1], pt_lineage2 = pt[,2], condition = seurat_subset$condition, cluster = seurat_subset$CellType)
+head(df)
+```
+
+#Density plots
+```{r}
+cond_colors <- c("NOX" = "orange", "HYX" = "skyblue", "NOX PVM" = "seagreen", "HYX PVM" = "palevioletred")
+p1 <- ggplot(df, aes(x = pt_lineage1, fill = condition)) + geom_density(alpha = 0.4) + scale_fill_manual(values = cond_colors) + labs(title = "Lineage 1 → AM_4", x = "Pseudotime", y = "Density") + theme_classic()
+p2 <- ggplot(df, aes(x = pt_lineage2, fill = condition)) + geom_density(alpha = 0.4) + scale_fill_manual(values = cond_colors) + labs(title = "Lineage 2 → AM_HYX", x = "Pseudotime", y = "Density") + theme_classic()
+p1 / p2
+```
+```{r}
+ggsave(p1, filename="C:/.../Lineage1.png", width=10, height=3, dpi=600)
+ggsave(p2, filename="C:/.../Lineage2.png", width=10, height=3, dpi=600)
+```
+
+#Visualize pseudotime on UMAP
+```{r}
+umap_coords <- as.data.frame(reducedDims(sce)$UMAP)
+colnames(umap_coords) <- c("UMAP_1", "UMAP_2")
+df <- cbind(df, umap_coords)
+```
+```{r}
+pt_mean <- rowMeans(pt, na.rm = TRUE)
+df$pt_mean <- pt_mean
+```
+```{r}
+slingplot <- ggplot(df, aes(x = UMAP_1, y = UMAP_2, color = pt_mean)) + geom_point(size = 0.5) + scale_color_viridis_c(option = "plasma") + labs(title = "Pseudotime across all cells") + theme_classic()
+
+ggsave(slingplot, filename="C:/.../slingplot.png", width=8, height=5, dpi=600)
+```
+
+#Visualize clusters on UMAP
+```{r}
+Plot <- DimPlot(seurat_subset, reduction = "umap", group.by = "CellType", label = TRUE, label.size = 4, repel=TRUE, cols = c( "#F8766D", "#E9842C", "#D69100", "#BC9D00", "#9CA700", "#6FB000", "#BC81FF", "#E26EF7", "#FF6A9A"))
+  labs(title = "Cluster identities on UMAP") + theme_classic()
+
+ggsave(Plot, filename="C:/.../MF subset.png", width=8, height=5, dpi=600)
+```
+```{r}
+Plot <- DimPlot(seurat_subset, reduction = "umap", group.by = "CellType", split.by = "condition2", label = TRUE, label.size = 3, repel=TRUE, cols = c( "#F8766D", "#E9842C", "#D69100", "#BC9D00", "#9CA700", "#6FB000", "#BC81FF", "#E26EF7", "#FF6A9A")) + labs(title = "Clusters per condition")
+
+ggsave(Plot, filename="C:/..../MF subset_condition.png", width=16, height=5, dpi=600)
+```
+
+
+
+
+
+
+
+
+
+
+
